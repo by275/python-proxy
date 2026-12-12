@@ -15,6 +15,7 @@ from .transport.private import (
     quic_connection,
     quic_force_closed,
     quic_is_closed,
+    quic_is_closing,
     quic_network_address,
     quic_next_stream_id,
     quic_prepare_stream,
@@ -333,7 +334,7 @@ class ProxyH3(ProxyQUIC):
                 if not self.closed:
                     self.closed = True
                     owner.writers.discard(self)
-                    if not quic_is_closed(conn):
+                    if not quic_is_closing(conn):
                         try:
                             conn.http.send_data(stream_id, b'', True)
                             conn.transmit()

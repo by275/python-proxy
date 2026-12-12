@@ -9,7 +9,7 @@ from pproxy.h2 import ProxyH2
 from pproxy.quic import ProxyH3, ProxyQUIC
 from pproxy.runtime import OptionalAdapter, require_optional_adapter
 from pproxy.ssh import ProxySSH
-from pproxy.transport.private import quic_protocol
+from pproxy.transport.private import quic_is_closing, quic_protocol
 
 
 class OptionalAdapterTests(unittest.TestCase):
@@ -81,6 +81,21 @@ class OptionalAdapterTests(unittest.TestCase):
             _transport=SimpleNamespace(protocol=expected_protocol)
         )
         self.assertIs(quic_protocol(legacy_writer), expected_protocol)
+
+    def test_quic_is_closing_checks_connection_state(self):
+        class Connection:
+            def is_closing(self):
+                return True
+
+        protocol = SimpleNamespace(quic_connection=Connection())
+        self.assertTrue(quic_is_closing(protocol))
+
+    def test_quic_is_closing_falls_back_to_legacy_closed_event(self):
+        protocol = SimpleNamespace(
+            _quic=SimpleNamespace(),
+            _closed=SimpleNamespace(is_set=lambda: True),
+        )
+        self.assertTrue(quic_is_closing(protocol))
 
 
 class QuicStreamCreationTests(unittest.IsolatedAsyncioTestCase):

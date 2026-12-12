@@ -57,6 +57,17 @@ def quic_is_closed(protocol):
     return protocol._closed.is_set()
 
 
+def quic_is_closing(protocol):
+    """Return whether an aioquic connection is closing or already closed."""
+    connection = getattr(protocol, 'quic_connection', None)
+    if connection is None:
+        connection = quic_connection(protocol)
+    is_closing = getattr(connection, 'is_closing', None)
+    if callable(is_closing):
+        return is_closing()
+    return quic_is_closed(protocol)
+
+
 def quic_force_closed(protocol):
     """Mark an aioquic protocol closed after cancelling an unfinished handshake."""
     protocol._closed.set()
