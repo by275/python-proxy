@@ -1,4 +1,4 @@
-ARG ALPINE_VER=3.24
+ARG ALPINE_VER=3.25
 
 FROM alpine:${ALPINE_VER} AS alpine
 RUN apk add --no-cache \
