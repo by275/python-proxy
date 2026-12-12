@@ -11,7 +11,15 @@ def h2_begin_stream(connection, stream_id, weight):
 
 def quic_protocol(writer):
     """Return the aioquic protocol associated with an adapted writer."""
-    return writer._transport.protocol
+    transport = getattr(writer, 'transport', None)
+    if transport is None:
+        transport = getattr(writer, '_transport', writer)
+    protocol = getattr(transport, 'protocol', None)
+    if protocol is None:
+        protocol = getattr(transport, '_protocol', None)
+    if protocol is None:
+        raise TypeError('Unsupported aioquic stream transport')
+    return protocol
 
 
 def quic_network_address(connection):

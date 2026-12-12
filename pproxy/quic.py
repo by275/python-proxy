@@ -13,7 +13,6 @@ from .server.connections import ProxySimple
 from .server.handlers import datagram_handler, stream_handler as default_stream_handler
 from .transport.private import (
     quic_connection,
-    quic_create_stream,
     quic_force_closed,
     quic_is_closed,
     quic_network_address,
@@ -50,13 +49,15 @@ class ProxyQUIC(ProxySimple):  # pylint: disable=too-many-instance-attributes
         self.quic_udpmap = {}
         self.quic_udp_replies = {}
 
-    def patch_writer(self, writer):
+    def patch_writer(self, writer, protocol=None):
         """Adapt a QUIC stream writer to the asyncio stream contract."""
+        protocol = protocol if protocol is not None else quic_protocol(writer)
+
         async def drain():
             """Flush pending QUIC frames to the network."""
-            quic_protocol(writer).transmit()
+            protocol.transmit()
 
-        remote_addr = quic_network_address(quic_protocol(writer))
+        remote_addr = quic_network_address(protocol)
         writer.get_extra_info = {"peername": remote_addr, "sockname": remote_addr}.get
         writer.drain = drain
         closed = False
@@ -226,10 +227,8 @@ class ProxyQUIC(ProxySimple):  # pylint: disable=too-many-instance-attributes
     async def wait_open_connection(self, *args):  # pylint: disable=unused-argument
         """Open one bidirectional stream on a live QUIC connection."""
         conn = await self.wait_quic_connection()
-        stream_id = quic_next_stream_id(conn, False)
-        quic_prepare_stream(conn, stream_id)
-        reader, writer = quic_create_stream(conn, stream_id)
-        self.patch_writer(writer)
+        reader, writer = await conn.create_stream()
+        self.patch_writer(writer, conn)
         return reader, writer
 
     async def udp_start_server(self, args):

@@ -1,12 +1,15 @@
 """Test optional HTTP/2, QUIC, and SSH adapter availability."""
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 from pproxy import server
 from pproxy.h2 import ProxyH2
 from pproxy.quic import ProxyH3, ProxyQUIC
 from pproxy.runtime import OptionalAdapter, require_optional_adapter
 from pproxy.ssh import ProxySSH
+from pproxy.transport.private import quic_protocol
 
 
 class OptionalAdapterTests(unittest.TestCase):
@@ -61,6 +64,40 @@ class OptionalAdapterTests(unittest.TestCase):
     def test_quic_adapters_keep_server_compatibility_aliases(self):
         self.assertIs(server.ProxyQUIC, ProxyQUIC)
         self.assertIs(server.ProxyH3, ProxyH3)
+
+    def test_quic_protocol_supports_old_and_new_aioquic_transports(self):
+        expected_protocol = object()
+        transports = (
+            SimpleNamespace(protocol=expected_protocol),
+            SimpleNamespace(_protocol=expected_protocol),
+        )
+
+        for transport in transports:
+            with self.subTest(transport=transport):
+                writer = SimpleNamespace(transport=transport)
+                self.assertIs(quic_protocol(writer), expected_protocol)
+
+        legacy_writer = SimpleNamespace(
+            _transport=SimpleNamespace(protocol=expected_protocol)
+        )
+        self.assertIs(quic_protocol(legacy_writer), expected_protocol)
+
+
+class QuicStreamCreationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_open_connection_uses_public_stream_factory(self):
+        reader = object()
+        writer = object()
+        connection = SimpleNamespace(
+            create_stream=AsyncMock(return_value=(reader, writer))
+        )
+        proxy = ProxyQUIC.__new__(ProxyQUIC)
+        proxy.wait_quic_connection = AsyncMock(return_value=connection)
+        proxy.patch_writer = Mock()
+
+        self.assertEqual(await proxy.wait_open_connection(), (reader, writer))
+
+        connection.create_stream.assert_awaited_once_with()
+        proxy.patch_writer.assert_called_once_with(writer, connection)
 
 
 if __name__ == "__main__":
